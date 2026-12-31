@@ -15,7 +15,7 @@ export const CFG3D = {
 
 export function createA1_3D(cfg: any) {
   function frameKeyPts(key: string, f: any) {
-    return key === 'v1' ? f.raw : (key === 'v2' || key === 'v3') ? f.v2 : key === 'v7' ? (f.v7 || f.v6 || f.v5 || f.v4) : key === 'v6' ? (f.v6 || f.v5 || f.v4) : key === 'v5' ? (f.v5 || f.v4) : f.v4;
+    return key === 'v1' ? f.raw : (key === 'v2' || key === 'v3') ? f.v2 : key === 'v8' ? (f.v8 || f.v7 || f.v6 || f.v5 || f.v4) : key === 'v7' ? (f.v7 || f.v6 || f.v5 || f.v4) : key === 'v6' ? (f.v6 || f.v5 || f.v4) : key === 'v5' ? (f.v5 || f.v4) : f.v4;
   }
   function cum(key: string, frames: any[], idx: number) {
     const out: any[] = [];
@@ -79,7 +79,7 @@ export function createA1_3D(cfg: any) {
     }
     for (let i = 0; i <= end; i++) out.push({ i: i, age: 1, pts: framePts(i) });
     // V5/V5旧版 叠加时保持体素去重（单组）；光束端点仍取未去重的最新生成点并单独打点，不被体素吞掉
-    if (key === 'v5' || key === 'v6' || key === 'v7') {
+    if (key === 'v5' || key === 'v6' || key === 'v7' || key === 'v8') {
       const all: any[] = [];
       out.forEach(function (g: any) { g.pts.forEach(function (p: any) { all.push(p); }); });
       const v: any = [{ i: end, age: 1, pts: voxel(all) }]; v.sweep = sweep; return v;
@@ -113,7 +113,7 @@ export function createA1_3D(cfg: any) {
       x.beginPath(); [[-4, g, 0], [4, g, 0]].forEach(function (p: any, i: number) { const q = P(p); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.stroke();
     }
     const f = opts.frames[opts.idx];
-    const pose = (opts.version === 'v7' && f.pose7) ? f.pose7 : (opts.version === 'v6' && f.pose6) ? f.pose6 : (opts.version === 'v5' && f.pose5) ? f.pose5 : f.pose;
+    const pose = (opts.version === 'v8' && f.pose8) ? f.pose8 : (opts.version === 'v7' && f.pose7) ? f.pose7 : (opts.version === 'v6' && f.pose6) ? f.pose6 : (opts.version === 'v5' && f.pose5) ? f.pose5 : f.pose;
     const origin = opts.raw ? [0, 0, cfg.sensorZ] : [pose[0], pose[1], cfg.sensorZ];
     // 点云：叠加开全不透明；关叠加越旧越淡、越小，最新最清晰
     groups.forEach(function (gr: any) {
@@ -133,7 +133,7 @@ export function createA1_3D(cfg: any) {
       x.strokeStyle = '#e3b341'; x.lineWidth = 1.8; x.beginPath();
       for (let i = start; i <= opts.idx; i++) {
         const fr = opts.frames[i];
-        const pp = (opts.version === 'v7' && fr.pose7) ? fr.pose7 : (opts.version === 'v6' && fr.pose6) ? fr.pose6 : (opts.version === 'v5' && fr.pose5) ? fr.pose5 : fr.pose;
+        const pp = (opts.version === 'v8' && fr.pose8) ? fr.pose8 : (opts.version === 'v7' && fr.pose7) ? fr.pose7 : (opts.version === 'v6' && fr.pose6) ? fr.pose6 : (opts.version === 'v5' && fr.pose5) ? fr.pose5 : fr.pose;
         const q = P([pp[0], pp[1], cfg.sensorZ]); if (i === start) x.moveTo(q[0], q[1]); else x.lineTo(q[0], q[1]);
       }
       x.stroke(); x.lineWidth = 1;

@@ -9,8 +9,8 @@ import { CFG3D, A1_3D } from './a1-3d'; // 3D 逻辑共享组件(预览/分享�
 
 const CFG = {
   builtin: [
-    { id: 'imu-7', name: 'imu-20261230_7-暴力360.json.gz', url: '/a1-imu/imu-7.json.gz', size: 883039, imu_n: 5579, pitch: 179.7, roll: 175.5, note: 'V7' },
-    { id: 'imu-6', name: 'imu-20261230_6-换手180串图.json.gz', url: '/a1-imu/imu-6.json.gz', size: 715543, imu_n: 5959, pitch: 21.8, roll: 62.9, note: 'V7' },
+    { id: 'imu-7', name: 'imu-20261230_7-暴力360.json.gz', url: '/a1-imu/imu-7.json.gz', size: 883039, imu_n: 5579, pitch: 179.7, roll: 175.5, note: 'V8' },
+    { id: 'imu-6', name: 'imu-20261230_6-换手180串图.json.gz', url: '/a1-imu/imu-6.json.gz', size: 715543, imu_n: 5959, pitch: 21.8, roll: 62.9, note: 'V8' },
     { id: 'imu-5', name: 'imu-20261229_5-来回两圈+45度倾斜+上下.json.gz', url: '/a1-imu/imu-5.json.gz', size: 367987, imu_n: 2758, pitch: 65.5, roll: 64.8, note: '' },
     { id: 'imu-4', name: 'imu-20261229_4-来回两圈+45度倾斜+上下.json.gz', url: '/a1-imu/imu-4.json.gz', size: 269161, imu_n: 0, pitch: 0, roll: 0, note: '缺IMU' },
     { id: 'imu-1', name: 'imu-20261228_1-来回.json.gz', url: '/a1-imu/imu-1.json.gz', size: 284049, imu_n: 2104, pitch: 10.7, roll: 21.3, note: '' },
@@ -23,6 +23,7 @@ const CFG = {
     { value: 'v3', label: 'v3 墙面拉直·曼哈顿吸附', fix: '曼哈顿旋转+5cm吸附', defect: '整云拉直' },
     { value: 'v4', label: 'v4 三维Deskew·逐点补偿', fix: '逐点Yaw插值+三维投影+两阶段ICP', defect: '顶墙弥散、墙段待合并' },
     { value: 'v5', label: 'V5旧版 体素去重+墙段', fix: '三轴零偏+动态重力+Deskew163ms/-40ms+航向置信门控+墙对象追踪', defect: '假墙十字、顶墙部分观测' },
+    { value: 'v8', label: 'V8 算法优化版+架构修复', fix: 'IMU倒置修正+断帧恢复+IRLS门控+峰值脊提墙；动态地图+PoseGraph闭环+走廊退化降权+局部曼哈顿+缺口高亮/闭合标绿', defect: '满屋跑未实测、数秒停帧单帧大步长仍在' },
     { value: 'v7', label: 'V7 全局重定位+防串图', fix: 'lost冻结防污染+dyaw±180全局重定位+位姿步长钳制+捏头/停滞跳过', defect: '暴力旋转仍有短墙碎段、轨迹跳变未完全消除' },
     { value: 'v6', label: 'V5 SO(3)+高度带+LogOdds墙', fix: '右手系SO(3)Mahony+reverse/+60msDeskew+z带过滤+射线清空+连续run提墙', defect: '墙RMS约5.5cm、门洞为凸窗推断待核验' },
   ],
@@ -46,9 +47,9 @@ function onCustomFrames() { if (Number(customFrames.value) >= 1) draw(); } // �
 function clampCustomFrames() { customFrames.value = Math.min(CFG3D.maxFrames, Math.max(1, Math.round(Number(customFrames.value)) || 1)); draw(); }
 const selWall = ref<any>(null); const rowsBox = ref<HTMLElement|null>(null); const ROW_H=28, WIN=90; const vStart=ref(0);
 function onRowsScroll(){ const el=rowsBox.value; if(el) vStart.value=Math.max(0,Math.floor(el.scrollTop/ROW_H)-20); } const wallProgOn = ref(true); const wallLabelOn = ref(true);
-function rawWalls() { return version.value === 'v7' ? (data.value?.walls7 || data.value?.walls6) : version.value === 'v6' ? data.value?.walls6 : data.value?.walls; }
+function rawWalls() { return version.value === 'v8' ? (data.value?.walls8 || data.value?.walls7 || data.value?.walls6) : version.value === 'v7' ? (data.value?.walls7 || data.value?.walls6) : version.value === 'v6' ? data.value?.walls6 : data.value?.walls; }
 function curWalls() { const w = rawWalls(); if (!w || !data.value) return w; return wallProgOn.value ? A1_3D.progWalls(w, data.value.frames, idx.value, version.value) : w.map((x:any)=>({ ...x, lengthNow: x.length, delta: 0, seen: x.frame_support })); }
-function onWallClick(e: MouseEvent) { if (!['v5','v6','v7'].includes(version.value) || !curWalls()) return; const c = e.target as HTMLCanvasElement; const r = c.getBoundingClientRect(); const W = c.clientWidth, H = c.clientHeight; const sc = Math.min(W, H) / 11 * zoom; const mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height; let best: any = null, bd = 14; for (const w of curWalls()) { const ax = W/2 + w.start[0]*sc, ay = H/2 - w.start[1]*sc, bx = W/2 + w.end[0]*sc, by = H/2 - w.end[1]*sc; const dx = bx-ax, dy = by-ay; const t = Math.max(0, Math.min(1, ((mx-ax)*dx+(my-ay)*dy)/(dx*dx+dy*dy||1))); const dist = Math.hypot(mx-(ax+t*dx), my-(ay+t*dy)); if (dist < bd) { bd = dist; best = w; } } selWall.value = best; draw(); }
+function onWallClick(e: MouseEvent) { if (!['v5','v6','v7','v8'].includes(version.value) || !curWalls()) return; const c = e.target as HTMLCanvasElement; const r = c.getBoundingClientRect(); const W = c.clientWidth, H = c.clientHeight; const sc = Math.min(W, H) / 11 * zoom; const mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height; let best: any = null, bd = 14; for (const w of curWalls()) { const ax = W/2 + w.start[0]*sc, ay = H/2 - w.start[1]*sc, bx = W/2 + w.end[0]*sc, by = H/2 - w.end[1]*sc; const dx = bx-ax, dy = by-ay; const t = Math.max(0, Math.min(1, ((mx-ax)*dx+(my-ay)*dy)/(dx*dx+dy*dy||1))); const dist = Math.hypot(mx-(ax+t*dx), my-(ay+t*dy)); if (dist < bd) { bd = dist; best = w; } } selWall.value = best; draw(); }
 const errLog = ref<string[]>([]); const showErr = ref(false);
 let raf = 0; let lastTs = 0; let zoom = 1; let z3 = 1; const rot = { ...CFG3D.defaultRot };
 // 一键复位：只把 3D 视角方向转回初始角度，不动当前帧/播放/缩放/叠加开关，更不重置点阵数据
@@ -113,7 +114,7 @@ async function preview(f: any) {
     const d = JSON.parse(text);
     data.value = d.kind === 'a1-imu-v1' ? d : convertRaw(d);
     if (!data.value.frames?.length) throw new Error('没解析到帧');
-    version.value = data.value.frames.some((f: any) => f.v7?.length) ? 'v7' : data.value.frames.some((f: any) => f.v6?.length) ? 'v6' : 'v5'; idx.value = data.value.frames.length - 1; playT.value = data.value.frames[idx.value].t;
+    version.value = data.value.frames.some((f: any) => f.v8?.length) ? 'v8' : data.value.frames.some((f: any) => f.v7?.length) ? 'v7' : data.value.frames.some((f: any) => f.v6?.length) ? 'v6' : 'v5'; idx.value = data.value.frames.length - 1; playT.value = data.value.frames[idx.value].t;
     setTimeout(draw, 50);
   } catch (e: any) { info.value = '预览失败：' + (e.message || e); message.error(info.value); }
 }
@@ -133,7 +134,7 @@ function groups3(key: string) {
     playing: playing.value, playT: playT.value });
 }
 function verPts() { let pts = cum(version.value);
-  if (version.value === 'v3') pts = A1_3D.straighten(pts); if (['v5','v6','v7'].includes(version.value)) pts = A1_3D.voxel(pts); return pts; }
+  if (version.value === 'v3') pts = A1_3D.straighten(pts); if (['v5','v6','v7','v8'].includes(version.value)) pts = A1_3D.voxel(pts); return pts; }
 function drawGyro(ctx: any, W: number, H: number, yawDeg: number, pitch: number, roll: number) {
   const yaw = (yawDeg || 0) * Math.PI / 180; const cx = W - 54, cy = H - 54, r = 30;
   ctx.save(); ctx.fillStyle = 'rgba(13,20,36,.88)'; ctx.beginPath(); ctx.arc(cx, cy, r + 14, 0, 7); ctx.fill();
@@ -158,9 +159,21 @@ function draw2(id: string, pts: any[], color: string, walls?: any[]) {
   for (const p of pts) x.fillRect(W / 2 + p[0] * sc, H / 2 - p[1] * sc, 1.4, 1.4);
   if (walls?.length) { x.strokeStyle = '#f0f'; x.lineWidth = 2; x.beginPath();
     for (const w of walls) { x.moveTo(W / 2 + w.start[0] * sc, H / 2 - w.start[1] * sc); x.lineTo(W / 2 + w.end[0] * sc, H / 2 - w.end[1] * sc); } x.stroke(); x.font='11px sans-serif'; if (wallLabelOn.value) for (const w of walls) { x.fillStyle = w.delta > 0.02 ? '#ff0' : '#f8f'; x.fillText((w.id||'')+' '+(w.lengthNow??w.length)+'m'+(w.delta>0.02?' +'+w.delta:''), W/2+(w.start[0]+w.end[0])/2*sc+4, H/2-(w.start[1]+w.end[1])/2*sc-4); } if (selWall.value) { const w = selWall.value; x.strokeStyle = '#ff0'; x.lineWidth = 4; x.beginPath(); x.moveTo(W/2+w.start[0]*sc,H/2-w.start[1]*sc); x.lineTo(W/2+w.end[0]*sc,H/2-w.end[1]*sc); x.stroke(); } }
+  if (version.value === 'v8' && data.value.coverage8 && idx.value >= data.value.frames.length - 1) {
+    const cov = data.value.coverage8;
+    for (const rm of cov.rooms || []) { x.fillStyle = 'rgba(95,214,138,.16)'; x.strokeStyle = '#5fd68a'; x.lineWidth = 2; x.beginPath();
+      rm.polygon.forEach((p: any, i: number) => i ? x.lineTo(W/2+p[0]*sc, H/2-p[1]*sc) : x.moveTo(W/2+p[0]*sc, H/2-p[1]*sc));
+      x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#5fd68a'; x.font = '12px sans-serif';
+      x.fillText('闭合 ' + rm.area_m2 + '㎡', W/2+rm.polygon[0][0]*sc+6, H/2-rm.polygon[0][1]*sc-6); }
+    x.strokeStyle = '#ff5050'; x.lineWidth = 3; x.setLineDash([6, 4]);
+    for (const g of cov.gaps || []) { x.beginPath(); x.moveTo(W/2+g.a[0]*sc, H/2-g.a[1]*sc); x.lineTo(W/2+g.b[0]*sc, H/2-g.b[1]*sc); x.stroke();
+      x.fillStyle = '#ff7070'; x.font = '11px sans-serif';
+      x.fillText(g.openEnd ? '开口' : '缺口' + g.len_m + 'm', W/2+(g.a[0]+g.b[0])/2*sc+4, H/2-(g.a[1]+g.b[1])/2*sc-4); }
+    x.setLineDash([]);
+  }
   const f = data.value.frames[idx.value];
   x.strokeStyle = '#e3b341'; x.beginPath();
-  data.value.frames.slice(0, idx.value + 1).forEach((fr: any, i: number) => i ? x.lineTo(W / 2 + fr.pose[0] * sc, H / 2 - fr.pose[1] * sc) : x.moveTo(W / 2 + fr.pose[0] * sc, H / 2 - fr.pose[1] * sc)); x.stroke();
+  data.value.frames.slice(0, idx.value + 1).forEach((fr: any, i: number) => { const pp = version.value === 'v8' && fr.pose8 ? fr.pose8 : fr.pose; i ? x.lineTo(W / 2 + pp[0] * sc, H / 2 - pp[1] * sc) : x.moveTo(W / 2 + pp[0] * sc, H / 2 - pp[1] * sc); }); x.stroke();
   x.fillStyle = '#f44'; x.beginPath(); x.arc(W / 2 + f.pose[0] * sc, H / 2 - f.pose[1] * sc, 5, 0, 7); x.fill();
   drawGyro(x, W, H, f.pose[2], f.pitch, f.roll);
 }
@@ -180,7 +193,7 @@ function draw() {
   if (selWall.value) selWall.value = curWalls()?.find((w:any)=>w.id===selWall.value.id) || null;
   const rawPts = cum('v1'); const vp = verPts();
   draw2('imuRaw2', rawPts, '#e3b341'); draw3('imuRaw3', groups3('v1'), { raw: true });
-  draw2('imuVer2', vp, '#2ea043', ['v5','v6','v7'].includes(version.value) ? curWalls() : undefined);
+  draw2('imuVer2', vp, '#2ea043', ['v5','v6','v7','v8'].includes(version.value) ? curWalls() : undefined);
   draw3('imuVer3', groups3(version.value), { traj: version.value !== 'v1' });
   const f = data.value.frames[idx.value];
   nextTick(()=>{ const el=rowsBox.value; if(!el) return; const top=idx.value*ROW_H; if(top<el.scrollTop||top>el.scrollTop+el.clientHeight-ROW_H){ el.scrollTop=Math.max(0,top-el.clientHeight/2); } vStart.value=Math.max(0,Math.floor(el.scrollTop/ROW_H)-20); });
@@ -305,7 +318,7 @@ onMounted(load);
               <div>gyro {{ data.frames[idx].gyro ? data.frames[idx].gyro.join('/') : '无' }} °/s</div>
               <div>acc {{ data.frames[idx].acc ? data.frames[idx].acc.join('/') : '无' }} m/s²</div>
               <div>测距 {{ data.frames[idx].total }}点 · 空{{ data.frames[idx].nulls }} · {{ data.frames[idx].rmin }}~{{ data.frames[idx].rmax }}m</div>
-              <div v-if="['v5','v6','v7'].includes(version) && curWalls()?.length">墙段 {{ curWalls().length }}/{{ rawWalls()?.length }} 已出现（点2D紫线反查，当前长/最终长，本帧增长黄色）：{{ curWalls().map((w: any) => (w.id||'') + ' ' + (w.lengthNow??w.length) + '/' + w.length + 'm' + (w.delta>0.02?' +'+w.delta:'')).join(' · ') }}</div>
+              <div v-if="['v5','v6','v7','v8'].includes(version) && curWalls()?.length">墙段 {{ curWalls().length }}/{{ rawWalls()?.length }} 已出现（点2D紫线反查，当前长/最终长，本帧增长黄色）：{{ curWalls().map((w: any) => (w.id||'') + ' ' + (w.lengthNow??w.length) + '/' + w.length + 'm' + (w.delta>0.02?' +'+w.delta:'')).join(' · ') }}</div>
               <div v-if="data.diag?.adopted">V5{{ data.diag.round ? '-' + data.diag.round : '' }} 航向闭合 {{ data.diag.adopted.yaw_closure_err_deg }}° · 平移闭合 {{ data.diag.adopted.closure_m }}m · 顶墙 {{ typeof data.diag.top_wall === 'string' ? data.diag.top_wall : (data.diag.top_wall?.best_horizontal_band_6cm ? data.diag.top_wall.best_horizontal_band_6cm.pts + '点@y' + data.diag.top_wall.best_horizontal_band_6cm.y : '—') }} · 校准bias {{ data.diag.calibration?.start?.bias_median?.join('/') || '—' }}</div>
               <div v-if="selWall" style="color:#ff0">{{ selWall.id }} 当前长{{ selWall.lengthNow ?? selWall.length }}/最终{{ selWall.length }}m 本帧{{ selWall.delta>0?'+'+selWall.delta:selWall.delta }} 首现帧#{{ (selWall.firstFrame??0)+1 }} 已观测{{ selWall.seen }}/{{ selWall.frame_support }}帧 角{{ selWall.angle }}° RMS{{ selWall.rms_cm }}cm 支持{{ selWall.frame_support }}帧 置信{{ selWall.confidence }}<br/>来源帧(点击跳转)：<span v-for="fi in selWall.source_frames" :key="fi" style="cursor:pointer;text-decoration:underline;margin-right:4px" @click="seek(data.frames[fi].t)">#{{ fi + 1 }}</span></div>
             </div>
