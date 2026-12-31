@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+*.bin
+*.apk
+*.idsig
+__pycache__/
+.venv/
+data/
+session.json
+owner.json
+contacts.json
+wifi.txt
+*.env
+.dev.vars
+sdkconfig
+sdkconfig.old
