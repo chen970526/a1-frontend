@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A1 IMU 记录器</title>
+<style>body{font-family:system-ui;margin:0;background:#0a0f1c;color:#e8edf7;padding:14px}input{width:100%;padding:12px;border-radius:10px;border:1px solid #232f4d;background:#111a2e;color:#fff;font-size:16px;box-sizing:border-box}button{padding:12px 18px;border-radius:10px;border:1px solid #232f4d;background:#141c30;color:#fff;margin:8px 4px 8px 0;font-size:15px}button.on{background:#2f6bff}#st{color:#93a2c2;margin:8px 0}#v{font-size:13px;color:#93a2c2;white-space:pre-wrap}canvas{width:100%;height:220px;background:#070c17;border-radius:14px;border:1px solid #1d2947}</style></head>
+<body><h2>A1 IMU 记录器</h2>
+<input id="addr" placeholder="ESP32 地址，如 192.168.1.50">
+<button id="conn">连接</button><button id="exp">导出 JSON</button><button id="lock">锁屏防误触</button>
+<div id="st">未连接</div><canvas id="cv"></canvas><div id="v"></div>
+<script>
+var ws=null,recording=false,buf=[],all=[],seq=0,batchSeq=0,gyro=[0,0,0],acc=[0,0,9.8],lastT=0,pingSeq=0,pending=null,rtt=null,offset=null;
+var addrEl=document.getElementById('addr');addrEl.value=localStorage.getItem('espAddr')||'';
+function st(t){document.getElementById('st').textContent=t}
+window.addEventListener('devicemotion',function(e){
+ var r=e.rotationRate,a=e.accelerationIncludingGravity;if(!r||!a)return;
+ gyro=[r.beta||0,r.gamma||0,r.alpha||0];acc=[a.x||0,a.y||0,a.z||0];
+ var now=Date.now();if(!recording||now-lastT<10)return;lastT=now;
+ var s={seq:seq++,t:now,mono:performance.now(),gyro:gyro.slice(),acc:acc.slice()};
+ buf.push(s);all.push(s);draw();
+});
+function draw(){var c=document.getElementById('cv'),x=c.getContext('2d');c.width=c.clientWidth;c.height=c.clientHeight;
+ x.fillStyle='#070c17';x.fillRect(0,0,c.width,c.height);
+ var pitch=Math.atan2(acc[1],acc[2]),roll=Math.atan2(-acc[0],acc[2]);
+ x.save();x.translate(c.width/2,c.height/2);x.rotate(roll);
+ x.strokeStyle='#2f6bff';x.lineWidth=2;x.strokeRect(-60,-60+pitch*40,120,120);
+ x.fillStyle='#e8edf7';x.font='14px system-ui';x.fillText('前',-8,-70+pitch*40);x.restore();
+ document.getElementById('v').textContent='gyro '+gyro.map(function(v){return v.toFixed(1)}).join(', ')+' deg/s\nacc '+acc.map(function(v){return v.toFixed(2)}).join(', ')+' m/s²\n已采 '+all.length+' 条'+(rtt!=null?' · RTT '+rtt.toFixed(0)+'ms':'');
+}
+setInterval(function(){if(!ws||ws.readyState!==1||!buf.length)return;batchSeq++;
+ ws.send(JSON.stringify({type:'imu',seq:batchSeq,mono:performance.now(),wall:Date.now(),rtt:rtt,offset:offset,units:{gyro:'deg/s',acc:'m/s²'},data:buf,a1:window.__a1||[]}));buf=[];window.__a1=[]},100);
+setInterval(function(){if(!ws||ws.readyState!==1)return;pingSeq++;pending={seq:pingSeq,mono:performance.now(),wall:Date.now()};
+ ws.send(JSON.stringify({type:'ping',seq:pingSeq,mono:pending.mono,wall:pending.wall}))},1000);
+document.getElementById('conn').onclick=async function(){
+ if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){try{await DeviceMotionEvent.requestPermission()}catch(e){}}
+ var addr=addrEl.value.trim();if(!addr){st('先填 ESP32 地址');return}
+ localStorage.setItem('espAddr',addr);
+ ws=new WebSocket('ws://'+addr+'/ws');
+ ws.onopen=function(){ws.send(JSON.stringify({role:'phone'}));st('已连接 '+addr);document.getElementById('conn').className='on'};
+ ws.onclose=function(){st('已断开');recording=false;document.getElementById('conn').className=''};
+ ws.onerror=function(){st('连接出错，检查地址和同一 WiFi')};
+ ws.onmessage=function(e){var m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m.cmd==='start'){recording=true;keepAwake();all=[];seq=0;st('录制中')}
+  else if(m.cmd==='stop'){recording=false;st('已停止，共 '+all.length+' 条')}
+  else if(m.type==='a1'){window.__a1=window.__a1||[];window.__a1.push({t:Date.now(),mono:performance.now(),esp_ms:m.esp_ms,scan:m.data})}
+  else if(m.type==='pong'&&pending&&m.seq===pending.seq){rtt=(performance.now()-pending.mono)-(m.t3w-m.t2w);offset=((m.t2w-pending.wall)+(m.t3w-Date.now()))/2;pending=null}};
+};
+document.getElementById('exp').onclick=function(){var a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({device:'phone-web',count:all.length,units:{gyro:'deg/s',acc:'m/s²'},sync:{rtt_ms:rtt,clock_offset_ms:offset},data:all})],{type:'application/json'}));
+ a.download='imu-'+Date.now()+'.json';a.click()};
+draw();
+var wakeLock=null;
+async function keepAwake(){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&recording)keepAwake()});
+var lockEl=document.createElement('div');
+lockEl.style.cssText='position:fixed;inset:0;background:#000;color:#445;display:none;align-items:center;justify-content:center;z-index:99;font-size:15px;text-align:center';
+lockEl.textContent='记录中 · 长按 2 秒解锁';
+document.body.appendChild(lockEl);
+var lockTimer=null;
+document.getElementById('lock').onclick=function(){keepAwake();lockEl.style.display='flex'};
+lockEl.addEventListener('touchstart',function(e){e.preventDefault();lockTimer=setTimeout(function(){lockEl.style.display='none'},2000)},{passive:false});
+lockEl.addEventListener('touchend',function(){clearTimeout(lockTimer)});
+</script></body></html>
